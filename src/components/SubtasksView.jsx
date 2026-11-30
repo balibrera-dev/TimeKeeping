@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowRightLeft, ArrowUp, CheckCircle2, ChevronDown, Circle, GripVertical, ListChecks, MessageSquare, Pause, Pencil, Play, Search, Trash2, UserRound } from 'lucide-react';
-import { ClientBadge, ClientSelect, EmptyState, ProgressBar, inputClass } from './ui.jsx';
+import { ArrowDown, ArrowRightLeft, ArrowUp, CheckCircle2, ChevronDown, Circle, GripVertical, ListChecks, MessageSquare, Pause, Pencil, Play, RotateCcw, Search, Trash2, UserRound } from 'lucide-react';
+import { ClientBadge, ClientSelect, EmptyState, EstimatePicker, ProgressBar, inputClass } from './ui.jsx';
 import { JiraChip, JiraDomainHint, JiraKeyInput } from './Jira.jsx';
 import { CommentBox } from './CommentBox.jsx';
 import { isBlankComment, toPlainText } from '../utils/richText.js';
@@ -531,11 +531,18 @@ function SubtaskDetails({ row, actions, domain, onOpenSettings, className = '' }
     if (!name) setTitle(subtask.title);
     else if (name !== subtask.title) actions.editSubtask(task.id, subtask.id, { title: name });
   };
-  const saveEstimate = () => {
-    const minutes = Math.max(0, Math.round(Number(estimate) || 0));
+  const saveEstimate = (value = estimate) => {
+    const minutes = Math.max(0, Math.round(Number(value) || 0));
     setEstimate(String(minutes));
     if (minutes !== subtask.estimate) actions.editSubtask(task.id, subtask.id, { estimate: minutes });
   };
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (!confirmReset) return;
+    const id = setTimeout(() => setConfirmReset(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirmReset]);
+  const canReset = row.spent > 0 || subtask.done || subtask.timeOverride != null;
   const onEnter = (save) => (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -551,20 +558,39 @@ function SubtaskDetails({ row, actions, domain, onOpenSettings, className = '' }
             <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Name</span>
             <input className={`${inputClass} py-1.5`} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} onKeyDown={onEnter(saveTitle)} />
           </label>
-          <label className="w-28">
-            <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Estimate (min)</span>
-            <input
-              type="number"
-              min="0"
-              step="5"
-              className={`${inputClass} py-1.5`}
-              value={estimate}
-              onChange={(e) => setEstimate(e.target.value)}
-              onBlur={saveEstimate}
-              onKeyDown={onEnter(saveEstimate)}
-            />
-          </label>
+          <div>
+            <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Estimate</span>
+            <div onBlur={() => saveEstimate()}>
+              <EstimatePicker
+                value={estimate}
+                onChange={(v) => (typeof v === 'number' ? saveEstimate(v) : setEstimate(v))}
+                onKeyDown={onEnter(() => saveEstimate())}
+              />
+            </div>
+          </div>
         </div>
+        {canReset && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirmReset) return setConfirmReset(true);
+                setConfirmReset(false);
+                actions.resetSubtask(task.id, subtask.id);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${
+                confirmReset
+                  ? 'bg-rose-50 text-rose-600 ring-rose-200 dark:bg-rose-950/50 dark:text-rose-400 dark:ring-rose-900'
+                  : 'text-slate-600 ring-slate-300 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
+              }`}
+              title="Back to new: deletes its tracked time and unchecks it (the estimate stays)"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              {confirmReset ? `Click again to delete ${formatClock(row.spent)}` : 'Reset subtask'}
+            </button>
+            {!confirmReset && <span className="text-xs text-slate-400">Deletes its tracked time so it's back to new.</span>}
+          </div>
+        )}
         <div>
           <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Jira</span>
           <JiraKeyInput label="Subtask Jira key" compact value={subtask.jira ?? ''} domain={domain} onSave={(jira) => actions.editSubtask(task.id, subtask.id, { jira })} />

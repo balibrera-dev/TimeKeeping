@@ -71,7 +71,12 @@ export function useTracker() {
         dispatch({ type: 'INTERRUPT_START', id: uid(), interruptType, title, clientId, now: now() }),
       endInterruption: (id, resume = true) => dispatch({ type: 'INTERRUPT_END', id, resume, now: now() }),
       toggleSubtask: (taskId, subtaskId) => dispatch({ type: 'SUBTASK_TOGGLE', taskId, subtaskId, now: now() }),
-      addSubtask: (taskId, title, estimate) => dispatch({ type: 'SUBTASK_ADD', taskId, title, estimate }),
+      /** Add a subtask; with `start` the timer goes onto it right away (starting or switching its task). */
+      addSubtask: (taskId, title, estimate, start = false) => dispatch({ type: 'SUBTASK_ADD', taskId, title, estimate, start, now: now() }),
+      /** Back to new: drops the subtask's tracked time, manual total and done mark (keeps its estimate). */
+      resetSubtask: (taskId, subtaskId) => dispatch({ type: 'SUBTASK_RESET', taskId, subtaskId, now: now() }),
+      /** Delete one logged session of a task, by its start time (the running one restarts from now). */
+      removeLog: (taskId, startTime) => dispatch({ type: 'LOG_REMOVE', taskId, startTime, now: now() }),
       removeSubtask: (taskId, subtaskId) => dispatch({ type: 'SUBTASK_REMOVE', taskId, subtaskId, now: now() }),
       renameSubtask: (taskId, subtaskId, title) => dispatch({ type: 'SUBTASK_RENAME', taskId, subtaskId, title }),
       /** Add minutes to a subtask's estimate (or the task's, when subtaskId is null). */

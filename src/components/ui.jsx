@@ -146,6 +146,55 @@ export function Modal({ open, onClose, title, children, footer, wide = false }) 
 export const inputClass =
   'block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-emerald-500 dark:bg-slate-950 dark:text-slate-100 dark:ring-slate-700';
 
+/** Quick estimate choices offered next to every estimate box (minutes). */
+export const QUICK_ESTIMATES = [15, 30, 60];
+
+/**
+ * Estimate in minutes: 15 / 30 / 60 quick buttons plus a box for any other
+ * number. `value` may be a number or the box's text while typing.
+ */
+export function EstimatePicker({ value, onChange, onKeyDown, className = '', inputClassName = '', label = 'Estimate in minutes' }) {
+  const current = Number(value);
+  return (
+    <div className={`flex shrink-0 items-center gap-1 ${className}`} role="group" aria-label={label}>
+      {QUICK_ESTIMATES.map((m) => {
+        const on = String(value) !== '' && current === m;
+        return (
+          <button
+            key={m}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onChange(m)}
+            aria-pressed={on}
+            title={`${m} minutes`}
+            className={`tabular h-7 min-w-8 rounded-md px-1.5 text-xs font-medium ring-1 ring-inset transition-colors ${
+              on
+                ? 'bg-emerald-600 text-white ring-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:ring-emerald-500'
+                : 'bg-white text-slate-600 ring-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
+            }`}
+          >
+            {m}
+          </button>
+        );
+      })}
+      <input
+        type="number"
+        min="0"
+        step="5"
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        onFocus={(e) => e.target.select()}
+        aria-label={label}
+        title="Estimate (minutes)"
+        className={`${inputClass} h-7 w-16! px-2 py-0 text-sm ${inputClassName}`}
+      />
+      <span className="text-xs text-slate-500 dark:text-slate-400">min</span>
+    </div>
+  );
+}
+
 export function Field({ label, children, hint }) {
   return (
     <label className="block">

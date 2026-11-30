@@ -21,7 +21,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { Button, ClientBadge, ClientSelect, InlineEdit, ProgressBar, StatusBadge, inputClass, taskColor } from './ui.jsx';
+import { Button, ClientBadge, ClientSelect, EstimatePicker, InlineEdit, ProgressBar, StatusBadge, inputClass, taskColor } from './ui.jsx';
 import { CommentBox } from './CommentBox.jsx';
 import { isBlankComment, toPlainText } from '../utils/richText.js';
 import { JiraChip, JiraDomainHint, JiraKeyInput } from './Jira.jsx';
@@ -260,7 +260,7 @@ export function TaskCard({ task, now, actions, hasActive, clients, settings, onM
                 />
               </div>
             )}
-            <SessionList task={task} now={now} />
+            <SessionList task={task} now={now} onRemove={(startTime) => actions.removeLog(task.id, startTime)} />
           </div>
         </div>
       )}
@@ -290,11 +290,17 @@ function SubtaskList({ task, now, actions, client, allowTimeEdits, jiraDomain })
   );
   const canDrag = task.subtasks.length > 1;
 
-  const add = (e) => {
-    e.preventDefault();
+  /** Add the typed subtask; with `start` the timer goes onto it right away. */
+  const add = (start = false) => {
     if (!title.trim()) return;
-    actions.addSubtask(task.id, title.trim(), estimate);
+    actions.addSubtask(task.id, title.trim(), Math.max(0, Math.round(Number(estimate) || 0)), start && canTrack);
     setTitle('');
+  };
+  const addKeys = (e) => {
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      add(canTrack);
+    }
   };
 
   return (
@@ -331,6 +337,11 @@ function SubtaskList({ task, now, actions, client, allowTimeEdits, jiraDomain })
                 {renamingId === s.id ? (
                   <SubtaskEditForm
                     subtask={s}
+                    spent={spent}
+                    onReset={() => {
+                      actions.resetSubtask(task.id, s.id);
+                      setRenamingId(null);
+                    }}
                     onSave={(patch) => {
                       actions.editSubtask(task.id, s.id, patch);
                       setRenamingId(null);
@@ -376,7 +387,7 @@ function SubtaskList({ task, now, actions, client, allowTimeEdits, jiraDomain })
                       onClick={() => setRenamingId(s.id)}
                       className="rounded p-0.5 text-slate-400 opacity-0 group-hover:opacity-100 hover:text-slate-600 focus-visible:opacity-100 pointer-coarse:opacity-100 dark:hover:text-slate-200"
                       aria-label="Edit subtask"
-                      title="Edit name, estimate and Jira key"
+                      title="Edit name, estimate and Jira key, or reset its time"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -438,19 +449,36 @@ function SubtaskList({ task, now, actions, client, allowTimeEdits, jiraDomain })
           />
         )}
       </ul>
-      <form onSubmit={add} className="mt-2 flex gap-2">
-        <input className={`${inputClass} min-w-0 py-1.5`} placeholder="Add subtask…" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          add(false);
+        }}
+        className="mt-2 flex flex-wrap items-center gap-2"
+      >
         <input
-          type="number"
-          min="0"
-          step="5"
-          className={`${inputClass} w-20! shrink-0 py-1.5`}
-          value={estimate}
-          onChange={(e) => setEstimate(Math.max(0, Number(e.target.value)))}
-          aria-label="Estimate in minutes"
-          title="Estimate (minutes)"
+          className={`${inputClass} min-w-0 flex-1 basis-48 py-1.5`}
+          placeholder={canTrack ? 'Add subtask… (Shift+Enter to add and start)' : 'Add subtask…'}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={addKeys}
+          aria-label="New subtask name"
         />
-        <Button type="submit" size="icon" variant="secondary" icon={Plus} aria-label="Add subtask" className="h-auto" />
+        <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
+          <EstimatePicker value={estimate} onChange={setEstimate} onKeyDown={addKeys} className="mr-auto sm:mr-0" />
+          <Button type="submit" size="icon" variant="secondary" icon={Plus} aria-label="Add subtask" title="Add subtask (Enter)" disabled={!title.trim()} />
+          {canTrack && (
+            <Button
+              size="icon"
+              variant="primary"
+              icon={Play}
+              onClick={() => add(true)}
+              disabled={!title.trim()}
+              aria-label="Add subtask and start its timer"
+              title="Add and start the timer on it (Shift+Enter)"
+            />
+          )}
+        </div>
       </form>
     </div>
   );
@@ -537,36 +565,105 @@ function DragHandle({ handle, label, className = '' }) {
   );
 }
 
-function SessionList({ task, now }) {
-  const sessions = [...task.logs].reverse().slice(0, 5);
-  if (!task.activeStart && sessions.length === 0) return null;
+/**
+ * The task's latest sessions, newest first (all of them on request). Each row
+ * has a delete button (two clicks); deleting the running one restarts it now.
+ */
+function SessionList({ task, now, onRemove }) {
+  const [showAll, setShowAll] = useState(false);
+  const [confirm, setConfirm] = useState(null); // startTime waiting for the second click
+
+  useEffect(() => {
+    if (confirm == null) return;
+    const id = setTimeout(() => setConfirm(null), 3000);
+    return () => clearTimeout(id);
+  }, [confirm]);
+
+  const all = [...task.logs].reverse();
+  const sessions = showAll ? all : all.slice(0, 5);
+  if (!task.activeStart && all.length === 0) return null;
   const current = subtaskTitle(task, task.currentSubtaskId);
+
+  const remove = (startTime) => {
+    if (confirm !== startTime) return setConfirm(startTime);
+    setConfirm(null);
+    onRemove(startTime);
+  };
+
   return (
     <div>
-      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recent sessions</h4>
-      <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-400">
+      <h4 className="mb-2 flex items-baseline justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Recent sessions
+        {all.length > 5 && (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="font-medium normal-case tracking-normal text-emerald-600 hover:underline dark:text-emerald-400"
+          >
+            {showAll ? 'Show latest 5' : `Show all ${all.length}`}
+          </button>
+        )}
+      </h4>
+      <ul className="space-y-0.5 text-xs text-slate-600 dark:text-slate-400">
         {task.activeStart && (
-          <li className="flex justify-between gap-2 font-medium text-emerald-600 dark:text-emerald-400">
-            <span className="min-w-0 sm:truncate">
-              {formatTimeOfDay(task.activeStart)} – now{current && ` · ${current}`}
-            </span>
-            <span className="tabular shrink-0 font-mono">{formatClock(now - task.activeStart)}</span>
-          </li>
+          <SessionRow
+            className="font-medium text-emerald-600 dark:text-emerald-400"
+            label={
+              <>
+                {formatTimeOfDay(task.activeStart)} – now{current && ` · ${current}`}
+              </>
+            }
+            ms={now - task.activeStart}
+            confirming={confirm === task.activeStart}
+            onRemove={() => remove(task.activeStart)}
+            removeLabel="Discard the running session's time so far (the timer keeps going from now)"
+          />
         )}
         {sessions.map((l) => {
           const st = subtaskTitle(task, l.subtaskId);
           return (
-            <li key={l.startTime} className="flex justify-between gap-2">
-              <span className="min-w-0 sm:truncate">
-                {new Date(l.startTime).toLocaleDateString([], { month: 'short', day: 'numeric' })} · {formatTimeOfDay(l.startTime)} – {formatTimeOfDay(l.endTime)}
-                {st && ` · ${st}`}
-              </span>
-              <span className="tabular shrink-0 font-mono">{formatClock(l.duration)}</span>
-            </li>
+            <SessionRow
+              key={l.startTime}
+              label={
+                <>
+                  {new Date(l.startTime).toLocaleDateString([], { month: 'short', day: 'numeric' })} · {formatTimeOfDay(l.startTime)} – {formatTimeOfDay(l.endTime)}
+                  {st && ` · ${st}`}
+                </>
+              }
+              ms={l.duration}
+              confirming={confirm === l.startTime}
+              onRemove={() => remove(l.startTime)}
+              removeLabel="Delete this session"
+            />
           );
         })}
       </ul>
     </div>
+  );
+}
+
+function SessionRow({ label, ms, confirming, onRemove, removeLabel, className = '' }) {
+  return (
+    <li className={`group/session flex items-center justify-between gap-2 rounded px-1 -mx-1 ${confirming ? 'bg-rose-50 dark:bg-rose-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'} ${className}`}>
+      <span className="min-w-0 sm:truncate">{label}</span>
+      <span className="flex shrink-0 items-center gap-1">
+        {confirming && <span className="font-medium text-rose-600 dark:text-rose-400">Delete?</span>}
+        <span className="tabular font-mono">{formatClock(ms)}</span>
+        <button
+          type="button"
+          onClick={onRemove}
+          className={`rounded p-0.5 ${
+            confirming
+              ? 'text-rose-600 dark:text-rose-400'
+              : 'text-slate-400 opacity-0 group-hover/session:opacity-100 hover:text-rose-500 focus-visible:opacity-100 pointer-coarse:opacity-100'
+          }`}
+          aria-label={confirming ? 'Click again to delete' : removeLabel}
+          title={confirming ? 'Click again to delete' : removeLabel}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </span>
+    </li>
   );
 }
 
@@ -687,13 +784,22 @@ function SubtaskTime({ subtask, spent, tracked, tracking, over, editable, onSave
 
 /**
  * Edit a subtask's name, estimate and Jira key in place. Enter or clicking outside
- * saves; Escape cancels. A blank name keeps the old one.
+ * saves; Escape cancels. A blank name keeps the old one. Reset (two clicks)
+ * puts the subtask back to new: no tracked time, not done.
  */
-function SubtaskEditForm({ subtask, onSave, onCancel }) {
+function SubtaskEditForm({ subtask, spent = 0, onSave, onCancel, onReset }) {
   const [title, setTitle] = useState(subtask.title);
   const [estimate, setEstimate] = useState(String(subtask.estimate ?? 0));
   const [jira, setJira] = useState(subtask.jira ?? '');
+  const [confirmReset, setConfirmReset] = useState(false);
   const done = useRef(false);
+  const canReset = onReset && (spent > 0 || subtask.done || subtask.timeOverride != null);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const id = setTimeout(() => setConfirmReset(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirmReset]);
   const finish = (save) => {
     if (done.current) return;
     done.current = true;
@@ -729,20 +835,7 @@ function SubtaskEditForm({ subtask, onSave, onCancel }) {
         aria-label="Subtask name"
         className={`${inputClass} min-w-0 flex-1 basis-40 px-2 py-1 text-sm`}
       />
-      <label className="flex shrink-0 items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-        Est.
-        <input
-          type="number"
-          min="0"
-          step="5"
-          value={estimate}
-          onChange={(e) => setEstimate(e.target.value)}
-          onKeyDown={keys}
-          aria-label="Estimate in minutes"
-          className={`${inputClass} w-16! px-2 py-1 text-sm`}
-        />
-        min
-      </label>
+      <EstimatePicker value={estimate} onChange={(v) => setEstimate(String(v))} onKeyDown={keys} />
       <input
         value={jira}
         onChange={(e) => setJira(e.target.value)}
@@ -761,6 +854,27 @@ function SubtaskEditForm({ subtask, onSave, onCancel }) {
       >
         <Check className="h-4 w-4" />
       </button>
+      {canReset && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (!confirmReset) return setConfirmReset(true);
+            done.current = true;
+            onReset();
+          }}
+          className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-xs font-medium ${
+            confirmReset
+              ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'
+              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+          }`}
+          aria-label={confirmReset ? `Click again to delete ${formatClock(spent)} from this subtask` : 'Reset subtask'}
+          title={confirmReset ? 'Click again to confirm' : 'Back to new: deletes its tracked time and unchecks it (the estimate stays)'}
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          {confirmReset ? `Delete ${formatClock(spent)}?` : 'Reset'}
+        </button>
+      )}
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
