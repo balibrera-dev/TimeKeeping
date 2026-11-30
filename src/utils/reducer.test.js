@@ -481,3 +481,89 @@ test('old saved tasks get no extra estimate', () => {
   const loaded = sanitizeState({ templates: [], tasks: [{ id: 'x', title: 'Old', status: 'idle', subtasks: [], logs: [] }] });
   assert.equal(loaded.tasks[0].extraEstimate, 0);
 });
+
+test('adding a subtask with start puts the timer on it and pauses the running task', () => {
+  let s = withTasks('A', 'B');
+  s = reducer(s, { type: 'TASK_START', id: 't1', now: T0 });
+  s = reducer(s, { type: 'SUBTASK_ADD', taskId: 't2', subtaskId: 'n1', title: ' New step ', estimate: 15, start: true, now: T0 + 10 * MIN });
+  const b = byId(s, 't2');
+  assert.equal(b.status, 'active');
+  assert.equal(b.currentSubtaskId, 'n1');
+  assert.equal(b.activeStart, T0 + 10 * MIN);
+  assert.deepEqual(b.subtasks.at(-1), { id: 'n1', title: 'New step', estimate: 15, done: false, notes: '', jira: '' });
+  assert.equal(byId(s, 't1').status, 'paused');
+  assert.equal(s.tasks.filter((t) => t.status === 'active').length, 1);
+});
+
+test('adding a subtask with start on the running task splits the session there', () => {
+  let s = withTasks('A');
+  s = reducer(s, { type: 'TASK_START', id: 't1', now: T0 });
+  s = reducer(s, { type: 'SUBTASK_ADD', taskId: 't1', subtaskId: 'n1', title: 'Step', estimate: 30, start: true, now: T0 + 5 * MIN });
+  const a = byId(s, 't1');
+  assert.equal(a.currentSubtaskId, 'n1');
+  assert.equal(a.activeStart, T0 + 5 * MIN);
+  assert.deepEqual(a.logs, [{ startTime: T0, endTime: T0 + 5 * MIN, duration: 5 * MIN, subtaskId: null }]);
+});
+
+test('adding a subtask without start leaves timers alone; blank names are ignored', () => {
+  let s = withTasks('A');
+  s = reducer(s, { type: 'SUBTASK_ADD', taskId: 't1', title: 'Step', estimate: 60 });
+  assert.equal(byId(s, 't1').status, 'idle');
+  assert.equal(byId(s, 't1').subtasks.length, 1);
+  assert.equal(reducer(s, { type: 'SUBTASK_ADD', taskId: 't1', title: '  ', estimate: 5 }), s);
+});
+
+test('resetting a subtask drops its time, done mark and manual total but keeps the estimate', () => {
+  let s = withTasks('A');
+  s = reducer(s, { type: 'SUBTASK_ADD', taskId: 't1', subtaskId: 'a', title: 'a', estimate: 30 });
+  s = reducer(s, { type: 'SUBTASK_ADD', taskId: 't1', subtaskId: 'b', title: 'b', estimate: 30 });
+  s = reducer(s, { type: 'TASK_START', id: 't1', subtaskId: 'a', now: T0 });
+  s = reducer(s, { type: 'TASK_START', id: 't1', subtaskId: 'b', now: T0 + 10 * MIN });
+  s = reducer(s, { type: 'TASK_PAUSE', id: 't1', now: T0 + 20 * MIN });
+  s = reducer(s, { type: 'SUBTASK_TOGGLE', taskId: 't1', subtaskId: 'a', now: T0 + 20 * MIN });
+  s = reducer(s, { type: 'SUBTASK_TIME_SET', taskId: 't1', subtaskId: 'a', ms: 99 * MIN });
+  s = reducer(s, { type: 'SUBTASK_RESET', taskId: 't1', subtaskId: 'a', now: T0 + 30 * MIN });
+  const t = byId(s, 't1');
+  const a = t.subtasks.find((x) => x.id === 'a');
+  assert.equal(a.done, false);
+  assert.equal(a.timeOverride, null);
+  assert.equal(a.estimate, 30);
+  assert.deepEqual(t.logs.map((l) => l.subtaskId), ['b']);
+  assert.equal(t.status, 'paused');
+  // Resetting the last subtask with time makes the task idle again.
+  s = reducer(s, { type: 'SUBTASK_RESET', taskId: 't1', subtaskId: 'b', now: T0 + 31 * MIN });
+  assert.equal(byId(s, 't1').status, 'idle');
+});
+
+test('resetting the running subtask restarts its session from now', () => {
+  let s = withTasks('A');
+  s = reducer(s, { type: 'SUBTASK_ADD', taskId: 't1', subtaskId: 'a', title: 'a', estimate: 30, start: true, now: T0 });
+  s = reducer(s, { type: 'SUBTASK_RESET', taskId: 't1', subtaskId: 'a', now: T0 + 12 * MIN });
+  const t = byId(s, 't1');
+  assert.equal(t.status, 'active');
+  assert.equal(t.activeStart, T0 + 12 * MIN);
+  assert.equal(taskElapsed(t, T0 + 13 * MIN), MIN);
+});
+
+test('removing a logged session deletes only that block', () => {
+  let s = withTasks('A');
+  s = reducer(s, { type: 'TASK_START', id: 't1', now: T0 });
+  s = reducer(s, { type: 'TASK_PAUSE', id: 't1', now: T0 + 10 * MIN });
+  s = reducer(s, { type: 'TASK_START', id: 't1', now: T0 + 20 * MIN });
+  s = reducer(s, { type: 'TASK_PAUSE', id: 't1', now: T0 + 25 * MIN });
+  s = reducer(s, { type: 'LOG_REMOVE', taskId: 't1', startTime: T0, now: T0 + 30 * MIN });
+  assert.deepEqual(byId(s, 't1').logs.map((l) => l.startTime), [T0 + 20 * MIN]);
+  assert.equal(byId(s, 't1').status, 'paused');
+  s = reducer(s, { type: 'LOG_REMOVE', taskId: 't1', startTime: T0 + 20 * MIN, now: T0 + 30 * MIN });
+  assert.equal(byId(s, 't1').status, 'idle');
+});
+
+test('removing the running session keeps the timer going from now', () => {
+  let s = withTasks('A');
+  s = reducer(s, { type: 'TASK_START', id: 't1', now: T0 });
+  s = reducer(s, { type: 'LOG_REMOVE', taskId: 't1', startTime: T0, now: T0 + 8 * MIN });
+  const t = byId(s, 't1');
+  assert.equal(t.status, 'active');
+  assert.equal(t.activeStart, T0 + 8 * MIN);
+  assert.equal(t.logs.length, 0);
+});

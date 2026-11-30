@@ -362,11 +362,52 @@ function step(state, action) {
         }
         return toggled;
       });
-    case 'SUBTASK_ADD':
-      return mapTask(state, action.taskId, (t) => ({
+    /**
+     * Add a subtask. With `start`, the timer goes onto it in the same update
+     * (starting or switching to its task, like clicking the subtask).
+     */
+    case 'SUBTASK_ADD': {
+      const title = action.title?.trim();
+      if (!title) return state;
+      const id = action.subtaskId ?? uid();
+      const estimate = Math.max(0, Math.round(Number(action.estimate) || 0));
+      const added = mapTask(state, action.taskId, (t) => ({
         ...t,
-        subtasks: [...t.subtasks, { id: uid(), title: action.title, estimate: Number(action.estimate) || 0, done: false, notes: '', jira: '' }],
+        subtasks: [...t.subtasks, { id, title, estimate, done: false, notes: '', jira: '' }],
       }));
+      return action.start ? step(added, { type: 'TASK_START', id: action.taskId, subtaskId: id, now: action.now }) : added;
+    }
+    /**
+     * Put a subtask back to new: drop all its tracked time, any manual total
+     * and its done mark (the estimate stays). If the timer is on it, the
+     * running session restarts from `now`, so its time so far goes too.
+     */
+    case 'SUBTASK_RESET':
+      return mapTask(state, action.taskId, (t) => {
+        if (!t.subtasks.some((s) => s.id === action.subtaskId)) return t;
+        const logs = t.logs.filter((l) => l.subtaskId !== action.subtaskId);
+        const restart = t.activeStart != null && t.currentSubtaskId === action.subtaskId;
+        const status = t.status === 'paused' && logs.length === 0 ? 'idle' : t.status;
+        return {
+          ...t,
+          logs,
+          status,
+          activeStart: restart ? action.now : t.activeStart,
+          subtasks: t.subtasks.map((s) => (s.id === action.subtaskId ? { ...s, done: false, timeOverride: null } : s)),
+        };
+      });
+    /**
+     * Delete one logged session (matched by its start time). Deleting the
+     * running session restarts it from `now`, dropping its time so far.
+     */
+    case 'LOG_REMOVE':
+      return mapTask(state, action.taskId, (t) => {
+        if (t.activeStart != null && t.activeStart === action.startTime) return { ...t, activeStart: action.now };
+        const logs = t.logs.filter((l) => l.startTime !== action.startTime);
+        if (logs.length === t.logs.length) return t;
+        const status = t.status === 'paused' && logs.length === 0 ? 'idle' : t.status;
+        return { ...t, logs, status };
+      });
     case 'SUBTASK_REMOVE':
       return mapTask(state, action.taskId, (t) => {
         const moved = t.currentSubtaskId === action.subtaskId ? moveRunningSubtask(t, nextOpenSubtask(t, action.subtaskId), action.now) : t;
