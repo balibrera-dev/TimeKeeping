@@ -83,3 +83,20 @@ body {
     --color-emerald-950: oklch(from var(--client-accent) 0.262 min(c, 0.051) h);
   }
 }
+
+/* Daily hours bar: the open (not yet submitted) part crawls while a timer runs. */
+@keyframes daily-crawl {
+  to {
+    background-position: 11.31px 0;
+  }
+}
+.daily-crawl {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(255 255 255 / 0.35) 4px 8px);
+  background-size: 11.31px 11.31px;
+  animation: daily-crawl 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .daily-crawl {
+    animation: none;
+  }
+}

@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = {
   desktopNotifications: false,
   startedSubtaskOnTop: true,
   jiraDomain: '',
+  dailyTargetHours: 10,
+  showDailyBar: true,
 };
 
 /** Starter templates so the first run isn't empty. Users can edit or delete them. */
@@ -354,7 +356,11 @@ function step(state, action) {
         // Reopening a subtask drops any manual time so tracking picks up from the real total.
         const toggled = {
           ...t,
-          subtasks: t.subtasks.map((s) => (s.id === target.id ? { ...s, done: !s.done, timeOverride: s.done ? null : s.timeOverride ?? null } : s)),
+          subtasks: t.subtasks.map((s) =>
+            s.id === target.id
+              ? { ...s, done: !s.done, doneAt: s.done ? null : action.now ?? Date.now(), timeOverride: s.done ? null : s.timeOverride ?? null }
+              : s,
+          ),
         };
         // Finishing the subtask the timer is on moves the timer to the next open one.
         if (!target.done && t.currentSubtaskId === target.id && t.status === 'active') {
@@ -393,7 +399,7 @@ function step(state, action) {
           logs,
           status,
           activeStart: restart ? action.now : t.activeStart,
-          subtasks: t.subtasks.map((s) => (s.id === action.subtaskId ? { ...s, done: false, timeOverride: null } : s)),
+          subtasks: t.subtasks.map((s) => (s.id === action.subtaskId ? { ...s, done: false, doneAt: null, timeOverride: null } : s)),
         };
       });
     /**
@@ -520,7 +526,8 @@ export function sanitizeState(raw) {
     ...t,
     // One Jira key per task now; older data had a Story and a Parent (Story wins).
     jira: t.jira ?? (t.jiraStory || t.jiraParent || ''),
-    subtasks: (t.subtasks ?? []).map((s) => ({ notes: '', done: false, estimate: 0, timeOverride: null, jira: '', ...s })),
+    // doneAt (when it was checked off) is unknown for subtasks done before it existed: left null.
+    subtasks: (t.subtasks ?? []).map((s) => ({ notes: '', done: false, doneAt: null, estimate: 0, timeOverride: null, jira: '', ...s })),
   }));
   for (const t of tasks) {
     delete t.jiraStory;

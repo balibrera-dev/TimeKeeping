@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Check, Eye, EyeOff, Sparkles, Volume2 } from 'lucide-react';
+import { BellRing, Check, Eye, Gauge, EyeOff, Sparkles, Volume2 } from 'lucide-react';
 import { Button, Field, Modal, inputClass } from './ui.jsx';
 import { AI_MODELS, loadAiSettings, saveAiSettings } from '../utils/ai.js';
 import { AI_ENABLED } from '../config.js';
 import { DEFAULT_SETTINGS } from '../utils/reducer.js';
 import { notificationStatus, playPing, requestNotificationPermission } from '../utils/alerts.js';
 import { jiraIssueUrl, normalizeJiraDomain } from '../utils/jira.js';
+
+/** Daily target in hours: 0.5 to 24 in half hours, 10 when blank or invalid. */
+function clampTarget(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_SETTINGS.dailyTargetHours;
+  return Math.min(24, Math.max(0.5, Math.round(n * 2) / 2));
+}
 
 const NOTIFY_HELP = {
   unsupported: 'This browser does not support notifications.',
@@ -35,7 +42,7 @@ export function SettingsModal({ open, onClose, settings: appSettings, onSave }) 
   }, [open, appSettings]);
 
   const save = () => {
-    onSave({ ...prefs, jiraDomain: normalizeJiraDomain(prefs.jiraDomain) });
+    onSave({ ...prefs, dailyTargetHours: clampTarget(prefs.dailyTargetHours), jiraDomain: normalizeJiraDomain(prefs.jiraDomain) });
     if (AI_ENABLED) saveAiSettings({ ...ai, apiKey: ai.apiKey.trim() });
     onClose();
   };
@@ -91,6 +98,42 @@ export function SettingsModal({ open, onClose, settings: appSettings, onSave }) 
             </span>
           </span>
         </label>
+
+        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={prefs.showDailyBar}
+              onChange={(e) => setPrefs((p) => ({ ...p, showDailyBar: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600"
+            />
+            <span>
+              <span className="flex items-center gap-1.5 text-sm font-medium">
+                <Gauge className="h-4 w-4 text-sky-500" aria-hidden="true" /> Show the daily hours bar
+              </span>
+              <span className="block text-xs text-slate-500 dark:text-slate-400">
+                Thin line at the top of the page. Sky = submitted today: subtasks you checked off today (all their time, even from earlier days), plus
+                tasks and calls completed today. Amber = tracked today but not checked off yet. Breaks, lunch and idle don’t count.
+              </span>
+            </span>
+          </label>
+          {prefs.showDailyBar && (
+            <label className="flex items-center gap-2 pl-7 text-sm">
+              Daily target
+              <input
+                type="number"
+                min="0.5"
+                max="24"
+                step="0.5"
+                className={`${inputClass} w-20 py-1`}
+                value={prefs.dailyTargetHours}
+                onChange={(e) => setPrefs((p) => ({ ...p, dailyTargetHours: e.target.value }))}
+                onBlur={(e) => setPrefs((p) => ({ ...p, dailyTargetHours: clampTarget(e.target.value) }))}
+              />
+              hours
+            </label>
+          )}
+        </div>
 
         <div className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
           <Field label="Jira domain" hint="Your Jira site. Tasks and subtasks can then link to their Jira issues.">
