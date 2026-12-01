@@ -4,6 +4,7 @@ import { Button, ClientBadge, ProgressBar } from './ui.jsx';
 import { SwitchMenu } from './SwitchMenu.jsx';
 import { InterruptMenu } from './InterruptMenu.jsx';
 import { DownloadMenu } from './DownloadMenu.jsx';
+import { DailyBar } from './DailyBar.jsx';
 import { INTERRUPTIONS } from '../types/index.js';
 import { formatClock, formatDuration, formatMinutes } from '../utils/time.js';
 import { sessionsForDay, subtaskTotals, taskElapsed, taskEstimate, workSessions } from '../utils/sessions.js';
@@ -59,6 +60,7 @@ export function ActiveBar({ state, activeTask, actions, now, view, setView, them
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
+      <DailyBar tasks={state.tasks} settings={state.settings} now={now} running={Boolean(activeTask)} />
       <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 dark:bg-emerald-500">

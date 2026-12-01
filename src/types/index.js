@@ -39,6 +39,7 @@
  * @property {string} title
  * @property {number} estimate  Estimate in minutes.
  * @property {boolean} done
+ * @property {number | null} [doneAt]  When it was checked off (null when open, or done before this was recorded).
  * @property {string} notes  The subtask's single comment.
  * @property {string} jira  Jira issue key for this subtask ('' when none).
  * @property {number | null} [timeOverride]  Manually set total (ms) for a completed subtask; replaces its tracked time.
@@ -86,6 +87,8 @@
  * @property {boolean} alertSound  Play a ping with the alert.
  * @property {boolean} desktopNotifications  Also show a system notification when the tab is in the background.
  * @property {boolean} startedSubtaskOnTop  Starting a subtask moves it to the top of the Subtasks page order (default on).
+ * @property {number} dailyTargetHours  Length of the daily hours bar in hours (default 10).
+ * @property {boolean} showDailyBar  Show the daily hours bar at the top of the header (default on).
  * @property {string} jiraDomain  Jira site, e.g. https://business.atlassian.net, used to open task and subtask issues.
  */
 

@@ -38,6 +38,7 @@ npm test         # timer engine / export unit tests (node:test)
 - **Editing completed subtask times**: click the time of a checked-off subtask to type its real total (`1:30`, `90`, `1h 30m`). The task total follows; an asterisk marks edited times and *Reset* goes back to the tracked value. Calendar sessions and the daily export keep what the timer recorded. Turn this off in Settings (gear icon) to lock times.
 - **Calendar**: Outlook-style Day and Week views with your tracked sessions as blocks (labelled with the subtask), a live "now" line, per-day totals, and click-a-day to drill in. Side panel shows total tracked, sessions, per-task and per-client breakdowns, and progress against subtask estimates.
 - **Export**: CSV or JSON of the shown day's sessions (today by default) with client, task, subtask, type (task / call / break / lunch; idle is left out) and comment, for timesheets.
+- **Daily hours bar**: a thin line across the top of the page fills toward your daily target (10 h by default, change it in Settings). Sky is time submitted today: every subtask you checked off today counts in full (even hours logged on earlier days, since that's when you log it in Jira), plus tasks and calls completed today. Amber is time tracked today that isn't checked off yet; it moves while a timer runs. Past the target, the extra shows in rose. Hover (or tap on a phone) for the numbers. Breaks, lunch and idle don't count. Subtasks checked off before this feature existed have no date, so they never count.
 - **Light / dark theme** toggle.
 
 ## How time is measured
